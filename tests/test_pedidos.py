@@ -24,6 +24,15 @@ class ParserPedidosTests(unittest.TestCase):
     self.assertEqual(pickup["modalidad"], "retiro")
     self.assertFalse(pickup["requiere_direccion"])
 
+  def test_parser_accepts_new_and_legacy_order_ids(self):
+    self.assertEqual(
+        interpretar_mensaje("estado P-ABC123")["pedido_id"], "P-ABC123"
+    )
+    self.assertEqual(
+        interpretar_mensaje("estado P-ABC123DEF456")["pedido_id"],
+        "P-ABC123DEF456",
+    )
+
   def test_order_lifecycle_and_customer_phone_isolation(self):
     with tempfile.TemporaryDirectory() as directorio:
       ruta = str(Path(directorio) / "pedidos.xlsx")
@@ -41,6 +50,10 @@ class ParserPedidosTests(unittest.TestCase):
       self.assertIn(
           "preparando",
           actualizar_estado_pedido(pedido_id, "preparando", ruta_excel=ruta),
+      )
+      self.assertIn(
+          "No se puede cambiar",
+          actualizar_estado_pedido(pedido_id, "entregado", ruta_excel=ruta),
       )
       self.assertIn("preparando", consultar_pedido(pedido_id, ruta_excel=ruta))
       self.assertIn(

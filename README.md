@@ -12,6 +12,8 @@ del pedido y el local confirma disponibilidad, precio y demora.
 
 - `EVOLUTION_URL`, `EVOLUTION_INSTANCE` y `EVOLUTION_APIKEY`: conexión con
   Evolution API.
+- `WEBHOOK_SECRET`: secreto obligatorio que Evolution (o el proxy delante)
+  debe enviar en el header `X-Webhook-Secret` al llamar a `/webhook`.
 - `REMITENTES_AUTORIZADOS`: números del equipo separados por coma; habilita
   los comandos internos.
 - `RUTA_PEDIDOS`: opcional, ruta del Excel local (por defecto
@@ -28,4 +30,11 @@ del pedido y el local confirma disponibilidad, precio y demora.
   `entregado P-ABC123` o `cancelar P-ABC123`.
 
 El webhook de Evolution debe apuntar a `/webhook` y enviar el evento
-`messages.upsert`.
+`messages.upsert`. El endpoint devuelve `503` si `WEBHOOK_SECRET` no está
+configurado y `401` si falta el header o no coincide.
+
+La lógica de pedidos está en `pedidos.py`; `almacen.py` contiene los adaptadores
+de Excel y Google Sheets, y `evolution.py` encapsula la integración con WhatsApp.
+El almacenamiento Excel usa un lock de archivo entre procesos, por lo que
+requiere un sistema POSIX (como Linux). Los archivos `.xlsx` no se versionan:
+contienen datos operativos y deben mantenerse fuera del repositorio.

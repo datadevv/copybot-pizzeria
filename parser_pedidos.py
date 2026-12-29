@@ -30,13 +30,13 @@ def interpretar_mensaje(texto):
     return {"accion": "menu"}
 
   estado = re.fullmatch(
-      r"(?:estado|consultar pedido)\s+(p-[a-f0-9]{6})", normalizado
+      r"(?:estado|consultar pedido)\s+(p-[a-f0-9]{6,12})", normalizado
   )
   if estado:
     return {"accion": "consultar", "pedido_id": estado.group(1).upper()}
 
   cancelar = re.fullmatch(
-      r"(?:cancelar|anular)\s+(p-[a-f0-9]{6})", normalizado
+      r"(?:cancelar|anular)\s+(p-[a-f0-9]{6,12})", normalizado
   )
   if cancelar:
     return {"accion": "cancelar", "pedido_id": cancelar.group(1).upper()}

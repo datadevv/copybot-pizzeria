@@ -1,7 +1,6 @@
 flask
 requests
 openpyxl
-google-genai
 gspread>=6.0,<7
 tzdata
 gunicorn
