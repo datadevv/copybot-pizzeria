@@ -78,6 +78,41 @@ class WebhookTests(unittest.TestCase):
     self.assertEqual(respuesta.status_code, 200)
     self.assertEqual(respuesta.get_json(), {"status": "ignored"})
 
+  def test_webhook_reports_order_storage_errors(self):
+    payload = {
+        "event": "messages.upsert",
+        "data": {
+            "key": {
+                "remoteJid": "5491100000000@s.whatsapp.net",
+                "fromMe": False,
+                "id": "storage-error-test",
+            },
+            "message": {
+                "conversation": (
+                    "2 muzzas al horno, delivery. Dirección: San Martín 123"
+                )
+            },
+        },
+    }
+    with (
+        patch("servidor_whatsapp.WEBHOOK_SECRET", "test-secret"),
+        patch(
+            "servidor_whatsapp.crear_pedido",
+            side_effect=OSError("storage unavailable"),
+        ),
+        patch("servidor_whatsapp.responder"),
+    ):
+      respuesta = self.client.post(
+          "/webhook",
+          json=payload,
+          headers={"X-Webhook-Secret": "test-secret"},
+      )
+    self.assertEqual(respuesta.status_code, 500)
+    self.assertEqual(
+        respuesta.get_json(),
+        {"status": "error", "failed_messages": 1},
+    )
+
   def test_message_parser_rejects_non_object_payload(self):
     self.assertEqual(extraer_mensajes_nuevos([]), [])
 

@@ -69,6 +69,7 @@ def comando_admin(remitente, texto):
 
 
 def procesar_mensajes(mensajes):
+  errores = 0
   for msg_id, texto, remitente in mensajes:
     if msg_id:
       if msg_id in mensajes_vistos:
@@ -151,11 +152,16 @@ def procesar_mensajes(mensajes):
         )
       responder(remitente, respuesta)
     except Exception as error:
+      errores += 1
+      if msg_id:
+        mensajes_vistos.discard(msg_id)
       print(f"⚠️ No se pudo procesar un mensaje: {error!r}", flush=True)
       responder(
           remitente,
           "⚠️ No pude registrar el pedido ahora. Probá de nuevo en unos minutos.",
       )
+  if errores:
+    return jsonify({"status": "error", "failed_messages": errores}), 500
   return jsonify({"status": "ok"}), 200
 
 
@@ -185,4 +191,12 @@ def recibir_mensaje_whatsapp():
 
 if __name__ == "__main__":
   print("🍕 Servidor de pedidos de la pizzería escuchando Evolution API...", flush=True)
+  if os.getenv("GOOGLE_SHEET_ID") and os.getenv("GOOGLE_CREDENTIALS_JSON"):
+    print("📊 Los pedidos se guardan en Google Sheets.", flush=True)
+  else:
+    print(
+        "📊 Los pedidos se guardan en Excel: "
+        f"{os.path.abspath(RUTA_PEDIDOS)}",
+        flush=True,
+    )
   app.run(host="0.0.0.0", port=5000, debug=False)

@@ -21,6 +21,8 @@ cargan desde un catálogo JSON editable.
   usa `catalogo_pizzeria.json` si existe; si no, usa
   `catalogo_pizzeria.example.json`.
 - `GOOGLE_SHEET_ID` y `GOOGLE_CREDENTIALS_JSON`: opcionales para Google Sheets.
+  Si ambas están definidas, los pedidos se guardan en Google Sheets; si no, se
+  guardan en el archivo Excel local (no se escriben ambos destinos a la vez).
 
 ## Uso
 
@@ -34,6 +36,8 @@ cargan desde un catálogo JSON editable.
 El webhook de Evolution debe apuntar a `/webhook` y enviar el evento
 `messages.upsert`. El endpoint devuelve `503` si `WEBHOOK_SECRET` no está
 configurado y `401` si falta el header o no coincide.
+Si falla el guardado de un mensaje, responde `500` en lugar de indicar éxito;
+revisá el log del servidor para ver el error.
 
 La lógica de pedidos está en `pedidos.py`; `almacen.py` contiene los adaptadores
 de Excel y Google Sheets, y `evolution.py` encapsula la integración con WhatsApp.
