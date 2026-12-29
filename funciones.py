@@ -9,10 +9,11 @@ TZ_AR = ZoneInfo("America/Argentina/Buenos_Aires")
 COLUMNAS_TURNOS = [
     "Fecha",
     "Hora",
-    "Cliente",
-    "Servicio",
-    "Precio",
+    "Cliente", 
+    "Pedido",
+    "Total",
     "Estado",
+    "Canal"
 ]
 
 
@@ -47,11 +48,11 @@ class _AlmacenExcel:
     return libro, hoja
 
   def filas(self):
-    """Devuelve [(numero_de_fila, [6 valores])] sin el encabezado."""
+    """Devuelve [(numero_de_fila, [7 valores])] sin el encabezado."""
     _, hoja = self._abrir()
     resultado = []
     for numero in range(2, hoja.max_row + 1):
-      fila = [hoja.cell(numero, col).value for col in range(1, 7)]
+      fila = [hoja.cell(numero, col).value for col in range(1, 8)]
       if all(valor is None for valor in fila):
         continue
       resultado.append((numero, fila))
