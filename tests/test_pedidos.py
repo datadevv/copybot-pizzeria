@@ -1,0 +1,55 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from parser_pedidos import interpretar_mensaje
+from pedidos import actualizar_estado_pedido, consultar_pedido, crear_pedido
+
+
+class ParserPedidosTests(unittest.TestCase):
+  def test_menu_and_delivery_order(self):
+    self.assertEqual(interpretar_mensaje("hola")["accion"], "menu")
+    pedido = interpretar_mensaje(
+        "Quiero 2 muzzarellas al horno, delivery. Dirección: San Martín 123"
+    )
+    self.assertEqual(pedido["accion"], "pedido")
+    self.assertEqual(pedido["modalidad"], "delivery")
+    self.assertEqual(pedido["direccion"], "San Martín 123")
+    self.assertFalse(pedido["requiere_direccion"])
+
+  def test_missing_delivery_address_and_pickup(self):
+    delivery = interpretar_mensaje("Quiero una pizza prelista para delivery")
+    self.assertTrue(delivery["requiere_direccion"])
+    pickup = interpretar_mensaje("Quiero una pizza prelista, paso a buscar")
+    self.assertEqual(pickup["modalidad"], "retiro")
+    self.assertFalse(pickup["requiere_direccion"])
+
+  def test_order_lifecycle_and_customer_phone_isolation(self):
+    with tempfile.TemporaryDirectory() as directorio:
+      ruta = str(Path(directorio) / "pedidos.xlsx")
+      pedido_id = crear_pedido(
+          {
+              "telefono": "5491100000000",
+              "detalle": "2 muzzarellas al horno",
+              "modalidad": "delivery",
+              "direccion": "San Martín 123",
+          },
+          ruta_excel=ruta,
+      )
+      self.assertIn(pedido_id, consultar_pedido(pedido_id, "5491100000000", ruta))
+      self.assertIn("No encontré", consultar_pedido(pedido_id, "5491100000001", ruta))
+      self.assertIn(
+          "preparando",
+          actualizar_estado_pedido(pedido_id, "preparando", ruta_excel=ruta),
+      )
+      self.assertIn("preparando", consultar_pedido(pedido_id, ruta_excel=ruta))
+      self.assertIn(
+          "contactá al local",
+          actualizar_estado_pedido(
+              pedido_id, "cancelado", ruta_excel=ruta, telefono="5491100000000"
+          ),
+      )
+
+
+if __name__ == "__main__":
+  unittest.main()

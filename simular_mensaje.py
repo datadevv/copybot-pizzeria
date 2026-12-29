@@ -3,7 +3,9 @@ import time
 import uuid
 import requests
 
-texto = " ".join(sys.argv[1:]) or "Entregué 2 grandes a Perez, pagó 8000 en efectivo"
+texto = " ".join(sys.argv[1:]) or (
+    "Quiero 2 muzzarellas al horno, delivery. Dirección: San Martín 123"
+)
 
 payload = {
     "event": "messages.upsert",
