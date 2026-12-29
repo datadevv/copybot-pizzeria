@@ -3,6 +3,7 @@ import uuid
 from zoneinfo import ZoneInfo
 
 from almacen import crear_almacen
+from catalogo import calcular_total_pedido, formatear_precio
 
 TZ_AR = ZoneInfo("America/Argentina/Buenos_Aires")
 ESTADOS_PEDIDO = {"recibido", "preparando", "enviado", "entregado", "cancelado"}
@@ -14,9 +15,14 @@ def crear_pedido(datos, ruta_excel="pedidos_pizzeria.xlsx"):
   modalidad = str(datos.get("modalidad") or "delivery").strip().lower()
   direccion = str(datos.get("direccion") or "").strip()
   cliente = str(datos.get("cliente") or "").strip() or f"Cliente {telefono}"
+  total = datos.get("total")
+  if total is None:
+    total = calcular_total_pedido(detalle, modalidad=modalidad)
 
   if not telefono or not detalle:
     raise ValueError("El pedido necesita un teléfono y el detalle de las pizzas.")
+  if not isinstance(total, int) or isinstance(total, bool) or total < 0:
+    raise ValueError("No pude calcular el total de las pizzas del pedido.")
   if modalidad not in {"delivery", "retiro"}:
     raise ValueError("La modalidad debe ser delivery o retiro.")
   if modalidad == "delivery" and not direccion:
@@ -37,7 +43,7 @@ def crear_pedido(datos, ruta_excel="pedidos_pizzeria.xlsx"):
       modalidad,
       detalle,
       direccion,
-      None,
+      total,
       "recibido",
   ])
   return pedido_id
@@ -60,9 +66,19 @@ def listar_pedidos(ruta_excel="pedidos_pizzeria.xlsx", activos=True):
     direccion = f" — {fila[6]}" if fila[6] else ""
     lineas.append(
         f"• {fila[0]} | {fila[1]} | {fila[2]} ({fila[3]})\n"
-        f"  {fila[4]}: {detalle}{direccion} | {fila[8]}"
+        f"  {fila[4]}: {detalle}{direccion} | {_formato_total(fila[7])} | "
+        f"{fila[8]}"
     )
   return "\n".join(lineas)
+
+
+def _formato_total(total):
+  if total is None:
+    return "total pendiente"
+  try:
+    return formatear_precio(int(float(total)))
+  except (TypeError, ValueError):
+    return "total pendiente"
 
 
 def consultar_pedido(pedido_id, telefono=None, ruta_excel="pedidos_pizzeria.xlsx"):
@@ -76,8 +92,8 @@ def consultar_pedido(pedido_id, telefono=None, ruta_excel="pedidos_pizzeria.xlsx
     direccion = f"\n📍 Dirección: {fila[6]}" if fila[6] else ""
     return (
         f"🍕 *Pedido {fila[0]}* — {fila[8]}\n"
-        f"Detalle: {fila[5]}\nModalidad: {fila[4]}{direccion}\n"
-        "El local confirma el precio y el tiempo de preparación."
+        f"Detalle: {fila[5]}\nTotal: {_formato_total(fila[7])}\n"
+        f"Modalidad: {fila[4]}{direccion}"
     )
   return "No encontré ese pedido. Revisá el código y volvé a intentar."
 

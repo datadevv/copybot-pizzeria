@@ -4,7 +4,7 @@ import threading
 
 from flask import Flask, jsonify, request
 
-from catalogo import formatear_menu
+from catalogo import calcular_total_pedido, formatear_menu, formatear_precio
 from evolution import enviar_whatsapp, extraer_mensajes_nuevos
 from parser_pedidos import interpretar_mensaje
 from pedidos import (
@@ -111,16 +111,34 @@ def procesar_mensajes(mensajes):
             "ver las variedades y precios."
         )
       elif accion == "pedido":
+        total = calcular_total_pedido(
+            operacion["detalle"], modalidad=operacion["modalidad"]
+        )
+        if total is None:
+          respuesta = (
+              "No pude reconocer las variedades del pedido. Escribí *menú* y "
+              "volvé a enviarlo con el nombre de cada pizza."
+          )
+          responder(remitente, respuesta)
+          continue
         pedido_id = crear_pedido(
             {
                 **operacion,
                 "telefono": remitente.split("@")[0],
+                "total": total,
             },
             ruta_excel=RUTA_PEDIDOS,
         )
+        aviso_delivery = (
+            " El total incluye $1.500 de envío; si la zona es lejana, el local "
+            "te confirma el ajuste a $2.000."
+            if operacion["modalidad"] == "delivery"
+            else ""
+        )
         respuesta = (
             f"✅ Recibimos tu pedido *{pedido_id}*.\n"
-            "El local va a confirmar disponibilidad, precio y tiempo de entrega. "
+            f"Total: {formatear_precio(total)}.{aviso_delivery} "
+            "El local confirma disponibilidad y tiempo de preparación. "
             "Para consultar el estado, escribí `estado "
             f"{pedido_id}`. Para cancelar antes de que se prepare, escribí "
             f"`cancelar {pedido_id}`."

@@ -54,6 +54,9 @@ Editá `precio_unitario` y los importes de `promociones` en
 `catalogo_pizzeria.json`. Las cantidades de promoción son las claves (`"2"`,
 `"3"`). El archivo local está ignorado por Git; no se publica al hacer push.
 Si el JSON local no existe, el bot muestra los valores del archivo de ejemplo.
-El menú lee el archivo al responder, así que los cambios se ven sin reiniciar
-el servidor. Los pedidos siguen guardándose como texto y el local confirma el
-total; el bot todavía no calcula automáticamente una promo para un pedido.
+El menú y el cálculo de pedidos leen el archivo al responder, así que los
+cambios se ven sin reiniciar el servidor. El bot combina variedades del mismo
+grupo de precios para aplicar la combinación de promociones más barata. A los
+pedidos de delivery suma `delivery_fee` ($1.500); retiro no suma envío.
+`delivery_fee_far` ($2.000) documenta la tarifa para zona lejana, que el local
+debe ajustar manualmente en el total guardado del pedido.

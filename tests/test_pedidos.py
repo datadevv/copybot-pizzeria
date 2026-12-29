@@ -55,6 +55,7 @@ class ParserPedidosTests(unittest.TestCase):
           "preparando",
           actualizar_estado_pedido(pedido_id, "preparando", ruta_excel=ruta),
       )
+      self.assertIn("$18.500", consultar_pedido(pedido_id, ruta_excel=ruta))
       self.assertIn(
           "No se puede cambiar",
           actualizar_estado_pedido(pedido_id, "entregado", ruta_excel=ruta),
@@ -66,6 +67,33 @@ class ParserPedidosTests(unittest.TestCase):
               pedido_id, "cancelado", ruta_excel=ruta, telefono="5491100000000"
           ),
       )
+
+  def test_order_total_uses_mixed_flavor_promotions(self):
+    with tempfile.TemporaryDirectory() as directorio:
+      ruta = str(Path(directorio) / "pedidos.xlsx")
+      pedido_id = crear_pedido(
+          {
+              "telefono": "5491100000000",
+              "detalle": "2 muzzas y una napolitana al horno",
+              "modalidad": "retiro",
+          },
+          ruta_excel=ruta,
+      )
+      pedido = consultar_pedido(pedido_id, ruta_excel=ruta)
+      self.assertIn("$29.000", pedido)
+
+  def test_pickup_order_has_no_delivery_fee(self):
+    with tempfile.TemporaryDirectory() as directorio:
+      ruta = str(Path(directorio) / "pedidos.xlsx")
+      pedido_id = crear_pedido(
+          {
+              "telefono": "5491100000000",
+              "detalle": "2 muzzas",
+              "modalidad": "retiro",
+          },
+          ruta_excel=ruta,
+      )
+      self.assertIn("$17.000", consultar_pedido(pedido_id, ruta_excel=ruta))
 
 
 if __name__ == "__main__":

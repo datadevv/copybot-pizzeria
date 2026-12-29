@@ -1,4 +1,6 @@
 {
+  "delivery_fee": 1500,
+  "delivery_fee_far": 2000,
   "grupos_precios": [
     {
       "nombre": "Pizzas de $12.000",
