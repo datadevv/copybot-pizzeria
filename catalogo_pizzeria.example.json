@@ -1,0 +1,31 @@
+{
+  "grupos_precios": [
+    {
+      "nombre": "Pizzas de $12.000",
+      "pizzas": [
+        "Jamón y morrón",
+        "Huevo",
+        "Napolitana",
+        "Anchoas",
+        "Calabresa",
+        "Fugazzetta"
+      ],
+      "precio_unitario": 12000,
+      "promociones": {
+        "2": 22000,
+        "3": 34000
+      }
+    },
+    {
+      "nombre": "Muzza",
+      "pizzas": [
+        "Muzza"
+      ],
+      "precio_unitario": 9000,
+      "promociones": {
+        "2": 17000,
+        "3": 22000
+      }
+    }
+  ]
+}

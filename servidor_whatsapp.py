@@ -4,6 +4,7 @@ import threading
 
 from flask import Flask, jsonify, request
 
+from catalogo import formatear_menu
 from evolution import enviar_whatsapp, extraer_mensajes_nuevos
 from parser_pedidos import interpretar_mensaje
 from pedidos import (
@@ -34,16 +35,7 @@ mensajes_vistos = set()
 
 
 def menu_principal():
-  return (
-      "🍕 *¡Bienvenido/a a la pizzería!*\n\n"
-      "Vendemos pizzas prelistas y pizzas recién hechas al horno, con delivery "
-      "o retiro por el local.\n\n"
-      "Para pedir, escribí en un solo mensaje qué pizzas y cantidades querés, "
-      "si las querés *prelistas* o *al horno*, y la modalidad. Para delivery "
-      "agregá `Dirección: calle y número`.\n\n"
-      "Ejemplo: `Quiero 2 muzzarellas al horno, delivery. Dirección: San Martín 123`.\n"
-      "El local confirma disponibilidad, precio y demora antes de preparar."
-  )
+  return "🍕 *¡Bienvenido/a a la pizzería!*\n\n" + formatear_menu()
 
 
 def responder(remitente, texto):
@@ -113,6 +105,11 @@ def procesar_mensajes(mensajes):
             "completo e incluí `Dirección: calle y número`. "
             "También podés indicar `retiro` si pasás por el local."
         )
+      elif accion == "no_disponible":
+        respuesta = (
+            "Por ahora solo trabajamos pizzas al horno. Escribí *menú* para "
+            "ver las variedades y precios."
+        )
       elif accion == "pedido":
         pedido_id = crear_pedido(
             {
@@ -131,8 +128,8 @@ def procesar_mensajes(mensajes):
       else:
         respuesta = (
             "No pude identificar el pedido. Escribí *menú* para ver cómo pedir. "
-            "Indicá pizzas y cantidades, prelistas o al horno, y delivery con "
-            "dirección o retiro."
+            "Indicá pizzas al horno y cantidades, con delivery y dirección o "
+            "retiro."
         )
       responder(remitente, respuesta)
     except Exception as error:

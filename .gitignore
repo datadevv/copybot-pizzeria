@@ -2,3 +2,4 @@ __pycache__/
 *.xlsx
 *.xlsx.lock
 .venv/
+catalogo_pizzeria.json

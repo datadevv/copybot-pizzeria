@@ -41,9 +41,12 @@ def interpretar_mensaje(texto):
   if cancelar:
     return {"accion": "cancelar", "pedido_id": cancelar.group(1).upper()}
 
+  if re.search(r"\b(?:pre\s*listas?|congeladas?)\b", normalizado):
+    return {"accion": "no_disponible"}
+
   tiene_pizza = bool(
       re.search(
-          r"\b(pizzas?|pre\s*listas?|congeladas?|al horno|horno)\b",
+          r"\b(pizzas?|al horno|horno)\b",
           normalizado,
       )
   )
@@ -61,7 +64,7 @@ def interpretar_mensaje(texto):
   direccion = _extraer_direccion(original)
   nombre = ""
   match_nombre = re.search(
-      r"\b(?:soy|nombre)\s*[:=]?\s*([A-Za-zÁÉÍÓÚÜÑáéíóúüñ ]+?)(?=\s+(?:quiero|pedido|pizza|pre\s*lista|delivery|a domicilio)\b|$)",
+      r"\b(?:soy|nombre)\s*[:=]?\s*([A-Za-zÁÉÍÓÚÜÑáéíóúüñ ]+?)(?=\s+(?:quiero|pedido|pizza|delivery|a domicilio)\b|$)",
       original,
       flags=re.IGNORECASE,
   )

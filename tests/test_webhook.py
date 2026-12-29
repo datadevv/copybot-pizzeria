@@ -1,8 +1,31 @@
 import unittest
 from unittest.mock import patch
 
+from catalogo import cargar_catalogo, formatear_menu
 from evolution import extraer_mensajes_nuevos
 from servidor_whatsapp import app
+
+
+class CatalogoTests(unittest.TestCase):
+  def test_menu_displays_current_prices_and_promos(self):
+    menu = formatear_menu(cargar_catalogo())
+    self.assertIn("Jamón y morrón — $12.000 c/u", menu)
+    self.assertIn("2 por $22.000 · 3 por $34.000", menu)
+    self.assertIn("Muzza — $9.000 c/u", menu)
+    self.assertIn("2 por $17.000 · 3 por $22.000", menu)
+    self.assertNotIn("prelista", menu.lower())
+
+  def test_catalog_rejects_invalid_promotion_price(self):
+    catalogo = {
+        "grupos_precios": [{
+            "nombre": "Muzza",
+            "pizzas": ["Muzza"],
+            "precio_unitario": 9000,
+            "promociones": {"2": -1},
+        }]
+    }
+    with self.assertRaisesRegex(ValueError, "Precio de promo inválido"):
+      formatear_menu(catalogo)
 
 
 class WebhookTests(unittest.TestCase):

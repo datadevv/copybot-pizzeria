@@ -4,9 +4,8 @@ El bot atiende por WhatsApp mediante Evolution API y registra pedidos en
 `pedidos_pizzeria.xlsx`. Si están configuradas las credenciales de Google
 Sheets, usa la pestaña `pedidos_pizzeria` en vez del archivo local.
 
-Los clientes pueden pedir pizzas prelistas o al horno, para delivery o retiro.
-Como todavía no hay un catálogo ni precios definidos, el bot guarda el texto
-del pedido y el local confirma disponibilidad, precio y demora.
+El bot ofrece pizzas al horno para delivery o retiro. El menú y sus precios se
+cargan desde un catálogo JSON editable.
 
 ## Variables de entorno
 
@@ -18,13 +17,16 @@ del pedido y el local confirma disponibilidad, precio y demora.
   los comandos internos.
 - `RUTA_PEDIDOS`: opcional, ruta del Excel local (por defecto
   `pedidos_pizzeria.xlsx`).
+- `RUTA_CATALOGO`: opcional, ruta al catálogo JSON privado. Por defecto el bot
+  usa `catalogo_pizzeria.json` si existe; si no, usa
+  `catalogo_pizzeria.example.json`.
 - `GOOGLE_SHEET_ID` y `GOOGLE_CREDENTIALS_JSON`: opcionales para Google Sheets.
 
 ## Uso
 
-- Cliente: escribir `menú`, o enviar el pedido con pizzas/cantidades, modalidad
-  y dirección. Ejemplo: `2 muzzarellas al horno, delivery. Dirección: San
-  Martín 123`.
+- Cliente: escribir `menú` para ver variedades y precios, o enviar el pedido
+  con pizzas/cantidades, modalidad y dirección. Para delivery, agregar
+  `Dirección: calle y número`.
 - Cliente: consultar con `estado P-ABC123` o cancelar con `cancelar P-ABC123`.
 - Equipo autorizado: `pedidos`, `preparar P-ABC123`, `enviar P-ABC123`,
   `entregado P-ABC123` o `cancelar P-ABC123`.
@@ -38,3 +40,20 @@ de Excel y Google Sheets, y `evolution.py` encapsula la integración con WhatsAp
 El almacenamiento Excel usa un lock de archivo entre procesos, por lo que
 requiere un sistema POSIX (como Linux). Los archivos `.xlsx` no se versionan:
 contienen datos operativos y deben mantenerse fuera del repositorio.
+
+## Editar el menú y los precios
+
+El catálogo de ejemplo está en `catalogo_pizzeria.example.json`. Para tener una
+copia editable local, ejecutá:
+
+```bash
+cp catalogo_pizzeria.example.json catalogo_pizzeria.json
+```
+
+Editá `precio_unitario` y los importes de `promociones` en
+`catalogo_pizzeria.json`. Las cantidades de promoción son las claves (`"2"`,
+`"3"`). El archivo local está ignorado por Git; no se publica al hacer push.
+Si el JSON local no existe, el bot muestra los valores del archivo de ejemplo.
+El menú lee el archivo al responder, así que los cambios se ven sin reiniciar
+el servidor. Los pedidos siguen guardándose como texto y el local confirma el
+total; el bot todavía no calcula automáticamente una promo para un pedido.

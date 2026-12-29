@@ -18,11 +18,15 @@ class ParserPedidosTests(unittest.TestCase):
     self.assertFalse(pedido["requiere_direccion"])
 
   def test_missing_delivery_address_and_pickup(self):
-    delivery = interpretar_mensaje("Quiero una pizza prelista para delivery")
+    delivery = interpretar_mensaje("Quiero una pizza al horno para delivery")
     self.assertTrue(delivery["requiere_direccion"])
-    pickup = interpretar_mensaje("Quiero una pizza prelista, paso a buscar")
+    pickup = interpretar_mensaje("Quiero una pizza al horno, paso a buscar")
     self.assertEqual(pickup["modalidad"], "retiro")
     self.assertFalse(pickup["requiere_direccion"])
+
+  def test_prelisted_pizzas_are_not_available(self):
+    pedido = interpretar_mensaje("Quiero una pizza prelista para delivery")
+    self.assertEqual(pedido["accion"], "no_disponible")
 
   def test_parser_accepts_new_and_legacy_order_ids(self):
     self.assertEqual(
