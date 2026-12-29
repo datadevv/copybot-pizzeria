@@ -16,6 +16,7 @@ COLUMNAS_PEDIDOS = [
     "Direccion",
     "Total",
     "Estado",
+    "Fecha_entrega",
 ]
 
 
@@ -52,6 +53,10 @@ class _AlmacenExcel:
         hoja.cell(1, col).value
         for col in range(1, len(COLUMNAS_PEDIDOS) + 1)
     ]
+    if encabezados[:len(COLUMNAS_PEDIDOS) - 1] == COLUMNAS_PEDIDOS[:-1]:
+      hoja.cell(1, len(COLUMNAS_PEDIDOS)).value = COLUMNAS_PEDIDOS[-1]
+      libro.save(self.ruta)
+      encabezados[-1] = COLUMNAS_PEDIDOS[-1]
     if encabezados != COLUMNAS_PEDIDOS:
       raise ValueError(
           f"El archivo {self.ruta} no tiene el formato de pedidos esperado."
@@ -125,6 +130,8 @@ class _AlmacenSheets:
     valores = hoja.row_values(1)
     if not valores:
       hoja.append_row(COLUMNAS_PEDIDOS, value_input_option="RAW")
+    elif valores[:len(COLUMNAS_PEDIDOS) - 1] == COLUMNAS_PEDIDOS[:-1]:
+      hoja.update_cell(1, len(COLUMNAS_PEDIDOS), COLUMNAS_PEDIDOS[-1])
     elif valores[:len(COLUMNAS_PEDIDOS)] != COLUMNAS_PEDIDOS:
       raise ValueError(
           f"La pestaña {self.titulo} no tiene el formato de pedidos esperado."

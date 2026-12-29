@@ -1,12 +1,63 @@
+import os
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from catalogo import calcular_total_pedido, cargar_catalogo, formatear_menu
 from evolution import extraer_mensajes_nuevos
+from parser_pedidos import interpretar_mensaje
+from parser_ia import interpretar_con_ia
 from servidor_whatsapp import app
 
 
 class CatalogoTests(unittest.TestCase):
+  def test_local_parser_recognizes_internal_day_commands(self):
+    self.assertEqual(interpretar_mensaje("balance del día")["accion"], "balance")
+    self.assertEqual(
+        interpretar_mensaje("ventas realizadas")["accion"],
+        "ventas_realizadas",
+    )
+    self.assertEqual(interpretar_mensaje("abrir cocina")["accion"], "abrir_dia")
+    self.assertEqual(
+        interpretar_mensaje("cerrar día")["accion"], "cerrar_dia"
+    )
+    self.assertTrue(
+        interpretar_mensaje("balance de ayer")["fecha"]
+    )
+
+  def test_ai_fallback_tries_configured_models_in_order(self):
+    respuesta = Mock()
+    respuesta.json.return_value = {
+        "candidates": [{
+            "content": {
+                "parts": [{
+                    "text": (
+                        '{"accion":"balance","fecha":"","pedido_id":"",'
+                        '"modalidad":"","direccion":"","cliente":""}'
+                    )
+                }]
+            }
+        }]
+    }
+    with (
+        patch.dict(
+            os.environ,
+            {"GOOGLE_API_KEY": "test-key", "GEMINI_MODELS": "first,second"},
+            clear=True,
+        ),
+        patch(
+            "parser_ia.requests.post",
+            side_effect=[
+                Mock(raise_for_status=Mock(side_effect=ValueError("model unavailable"))),
+                respuesta,
+            ],
+        ) as post,
+    ):
+      operacion = interpretar_con_ia("¿cómo viene el balance?")
+    self.assertEqual(operacion["accion"], "balance")
+    self.assertEqual(post.call_count, 2)
+    self.assertIn("/models/first:generateContent", post.call_args_list[0].args[0])
+    self.assertIn("/models/second:generateContent", post.call_args_list[1].args[0])
+
   def test_menu_displays_current_prices_and_promos(self):
     menu = formatear_menu(cargar_catalogo())
     self.assertIn("Jamón y morrón — $12.000 c/u", menu)
@@ -112,6 +163,31 @@ class WebhookTests(unittest.TestCase):
         respuesta.get_json(),
         {"status": "error", "failed_messages": 1},
     )
+
+  def test_balance_is_not_exposed_to_unauthorized_sender(self):
+    payload = {
+        "event": "messages.upsert",
+        "data": {
+            "key": {
+                "remoteJid": "5491100000000@s.whatsapp.net",
+                "fromMe": False,
+                "id": "private-balance-test",
+            },
+            "message": {"conversation": "balance del día"},
+        },
+    }
+    with (
+        patch("servidor_whatsapp.WEBHOOK_SECRET", "test-secret"),
+        patch("servidor_whatsapp.REMITENTES_AUTORIZADOS", set()),
+        patch("servidor_whatsapp.responder") as responder,
+    ):
+      respuesta = self.client.post(
+          "/webhook",
+          json=payload,
+          headers={"X-Webhook-Secret": "test-secret"},
+      )
+    self.assertEqual(respuesta.status_code, 200)
+    self.assertIn("solo para el equipo", responder.call_args.args[1])
 
   def test_message_parser_rejects_non_object_payload(self):
     self.assertEqual(extraer_mensajes_nuevos([]), [])

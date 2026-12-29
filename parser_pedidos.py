@@ -1,5 +1,9 @@
 import re
 import unicodedata
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+
+TZ_AR = ZoneInfo("America/Argentina/Buenos_Aires")
 
 
 def _normalizar(texto):
@@ -17,6 +21,33 @@ def _extraer_direccion(texto):
   return match.group(1).strip(" .") if match else ""
 
 
+def _fecha_comando(normalizado):
+  hoy = datetime.now(TZ_AR).date()
+  relativas = {
+      "hoy": hoy,
+      "ayer": hoy - timedelta(days=1),
+      "anteayer": hoy - timedelta(days=2),
+      "mañana": hoy + timedelta(days=1),
+      "manana": hoy + timedelta(days=1),
+      "pasado mañana": hoy + timedelta(days=2),
+      "pasado manana": hoy + timedelta(days=2),
+  }
+  for palabra, fecha in relativas.items():
+    if re.search(rf"\b{re.escape(palabra)}\b", normalizado):
+      return fecha.strftime("%d-%m-%Y")
+  match = re.search(
+      r"\b(\d{1,2})[/-](\d{1,2})(?:[/-](\d{2,4}))?\b",
+      normalizado,
+  )
+  if match:
+    dia, mes, anio = match.groups()
+    anio = int(anio) if anio else hoy.year
+    if anio < 100:
+      anio += 2000
+    return datetime(anio, int(mes), int(dia)).strftime("%d-%m-%Y")
+  return ""
+
+
 def interpretar_mensaje(texto):
   original = (texto or "").strip()
   normalizado = _normalizar(original)
@@ -28,6 +59,29 @@ def interpretar_mensaje(texto):
       "buenas noches", "menu", "menú", "inicio", "ayuda",
   }:
     return {"accion": "menu"}
+
+  if re.search(r"\b(?:balance|recaudacion|recaudado|cuanto voy)\b", normalizado):
+    return {"accion": "balance", "fecha": _fecha_comando(normalizado)}
+  if re.search(
+      r"\b(?:ventas?|pedidos?)\s+(?:(?:de|del)\s+)?"
+      r"(?:realizadas?|entregadas?|entregados?|hoy|ayer)"
+      r"(?:\s+(?:hoy|ayer))?\b",
+      normalizado,
+  ):
+    return {
+        "accion": "ventas_realizadas",
+        "fecha": _fecha_comando(normalizado),
+    }
+  if re.search(
+      r"\b(?:abrir|apertura)\b.*\b(?:cocina|dia|jornada)\b",
+      normalizado,
+  ):
+    return {"accion": "abrir_dia", "fecha": _fecha_comando(normalizado)}
+  if re.search(
+      r"\b(?:cerrar|cierre)\b.*\b(?:cocina|dia|jornada)\b",
+      normalizado,
+  ):
+    return {"accion": "cerrar_dia", "fecha": _fecha_comando(normalizado)}
 
   estado = re.fullmatch(
       r"(?:estado|consultar pedido)\s+(p-[a-f0-9]{6,12})", normalizado

@@ -6,12 +6,17 @@ from flask import Flask, jsonify, request
 
 from catalogo import calcular_total_pedido, formatear_menu, formatear_precio
 from evolution import enviar_whatsapp, extraer_mensajes_nuevos
+from parser_ia import interpretar_con_ia
 from parser_pedidos import interpretar_mensaje
 from pedidos import (
     actualizar_estado_pedido,
+    abrir_dia,
+    cerrar_dia,
+    consultar_balance,
     consultar_pedido,
     crear_pedido,
     listar_pedidos,
+    listar_ventas_realizadas,
 )
 
 app = Flask(__name__)
@@ -85,7 +90,27 @@ def procesar_mensajes(mensajes):
         continue
 
       operacion = interpretar_mensaje(texto)
+      if operacion.get("accion") == "desconocido":
+        interpretacion_ia = interpretar_con_ia(texto)
+        if interpretacion_ia:
+          operacion = interpretacion_ia
       accion = operacion.get("accion")
+      if accion in {
+          "balance", "ventas_realizadas", "abrir_dia", "cerrar_dia"
+      }:
+        if remitente.lower() not in REMITENTES_AUTORIZADOS:
+          respuesta = "Ese comando está disponible solo para el equipo del local."
+        else:
+          fecha = operacion.get("fecha") or None
+          comandos_dia = {
+              "balance": consultar_balance,
+              "ventas_realizadas": listar_ventas_realizadas,
+              "abrir_dia": abrir_dia,
+              "cerrar_dia": cerrar_dia,
+          }
+          respuesta = comandos_dia[accion](fecha, ruta_excel=RUTA_PEDIDOS)
+        responder(remitente, respuesta)
+        continue
       if accion == "menu":
         respuesta = menu_principal()
       elif accion == "consultar":

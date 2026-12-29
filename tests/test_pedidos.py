@@ -1,9 +1,22 @@
+from datetime import datetime, timedelta
 import tempfile
 import unittest
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
+import openpyxl
+
+from almacen import COLUMNAS_PEDIDOS, crear_almacen
 from parser_pedidos import interpretar_mensaje
-from pedidos import actualizar_estado_pedido, consultar_pedido, crear_pedido
+from pedidos import (
+    actualizar_estado_pedido,
+    abrir_dia,
+    cerrar_dia,
+    consultar_balance,
+    consultar_pedido,
+    crear_pedido,
+    listar_ventas_realizadas,
+)
 
 
 class ParserPedidosTests(unittest.TestCase):
@@ -81,6 +94,67 @@ class ParserPedidosTests(unittest.TestCase):
       )
       pedido = consultar_pedido(pedido_id, ruta_excel=ruta)
       self.assertIn("$29.000", pedido)
+
+  def test_daily_reports_count_delivered_orders_as_sales(self):
+    with tempfile.TemporaryDirectory() as directorio:
+      ruta = str(Path(directorio) / "pedidos.xlsx")
+      pedido_id = crear_pedido(
+          {
+              "telefono": "5491100000000",
+              "detalle": "2 muzzas",
+              "modalidad": "retiro",
+          },
+          ruta_excel=ruta,
+      )
+      actualizar_estado_pedido(pedido_id, "preparando", ruta_excel=ruta)
+      actualizar_estado_pedido(pedido_id, "enviado", ruta_excel=ruta)
+      actualizar_estado_pedido(pedido_id, "entregado", ruta_excel=ruta)
+
+      venta = listar_ventas_realizadas(ruta_excel=ruta)
+      balance = consultar_balance(ruta_excel=ruta)
+      cierre = cerrar_dia(ruta_excel=ruta)
+      self.assertIn(pedido_id, venta)
+      self.assertIn("$17.000", venta)
+      self.assertIn("Ventas entregadas: 1 ($17.000)", balance)
+      self.assertIn("Pedidos entregados: 1 ($17.000)", cierre)
+      self.assertIn(pedido_id, abrir_dia(ruta_excel=ruta))
+
+  def test_sales_are_counted_on_delivery_day_not_order_day(self):
+    with tempfile.TemporaryDirectory() as directorio:
+      ruta = str(Path(directorio) / "pedidos.xlsx")
+      pedido_id = crear_pedido(
+          {
+              "telefono": "5491100000000",
+              "detalle": "2 muzzas",
+              "modalidad": "retiro",
+          },
+          ruta_excel=ruta,
+      )
+      hoy = datetime.now(ZoneInfo("America/Argentina/Buenos_Aires"))
+      ayer = hoy - timedelta(days=1)
+      crear_almacen(ruta).actualizar(
+          2, {2: ayer.strftime("%d-%m-%Y %H:%M")}
+      )
+      actualizar_estado_pedido(pedido_id, "preparando", ruta_excel=ruta)
+      actualizar_estado_pedido(pedido_id, "enviado", ruta_excel=ruta)
+      actualizar_estado_pedido(pedido_id, "entregado", ruta_excel=ruta)
+      self.assertIn(pedido_id, listar_ventas_realizadas(ruta_excel=ruta))
+      self.assertIn(
+          "Pedidos entregados: 1 ($17.000)", cerrar_dia(ruta_excel=ruta)
+      )
+      self.assertNotIn(pedido_id, abrir_dia(ruta_excel=ruta))
+
+  def test_excel_storage_migrates_legacy_order_headers(self):
+    with tempfile.TemporaryDirectory() as directorio:
+      ruta = str(Path(directorio) / "pedidos.xlsx")
+      libro = openpyxl.Workbook()
+      hoja = libro.active
+      hoja.append(COLUMNAS_PEDIDOS[:-1])
+      libro.save(ruta)
+      self.assertEqual(crear_almacen(ruta).filas(), [])
+      libro = openpyxl.load_workbook(ruta, read_only=True)
+      self.assertEqual(libro.active.cell(1, 10).value, "Fecha_entrega")
+      libro.close()
 
   def test_pickup_order_has_no_delivery_fee(self):
     with tempfile.TemporaryDirectory() as directorio:

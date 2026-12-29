@@ -20,6 +20,11 @@ cargan desde un catálogo JSON editable.
 - `RUTA_CATALOGO`: opcional, ruta al catálogo JSON privado. Por defecto el bot
   usa `catalogo_pizzeria.json` si existe; si no, usa
   `catalogo_pizzeria.example.json`.
+- `GOOGLE_API_KEY` o `GEMINI_API_KEY`: opcional, habilita Gemini como respaldo
+  cuando el parser local no reconoce el mensaje.
+- `GEMINI_MODELS`: opcional, nombres de modelos Gemini separados por coma y en
+  orden de intento. Si no se define, se usa `GEMINI_MODEL` (por defecto
+  `gemini-2.0-flash`).
 - `GOOGLE_SHEET_ID` y `GOOGLE_CREDENTIALS_JSON`: opcionales para Google Sheets.
   Si ambas están definidas, los pedidos se guardan en Google Sheets; si no, se
   guardan en el archivo Excel local (no se escriben ambos destinos a la vez).
@@ -31,7 +36,8 @@ cargan desde un catálogo JSON editable.
   `Dirección: calle y número`.
 - Cliente: consultar con `estado P-ABC123` o cancelar con `cancelar P-ABC123`.
 - Equipo autorizado: `pedidos`, `preparar P-ABC123`, `enviar P-ABC123`,
-  `entregado P-ABC123` o `cancelar P-ABC123`.
+  `entregado P-ABC123`, `cancelar P-ABC123`, `abrir cocina`, `cerrar cocina`,
+  `balance` o `ventas realizadas`.
 
 El webhook de Evolution debe apuntar a `/webhook` y enviar el evento
 `messages.upsert`. El endpoint devuelve `503` si `WEBHOOK_SECRET` no está
@@ -64,3 +70,15 @@ grupo de precios para aplicar la combinación de promociones más barata. A los
 pedidos de delivery suma `delivery_fee` ($1.500); retiro no suma envío.
 `delivery_fee_far` ($2.000) documenta la tarifa para zona lejana, que el local
 debe ajustar manualmente en el total guardado del pedido.
+
+Los comandos de cocina/balance solo responden a `REMITENTES_AUTORIZADOS`.
+Un pedido cuenta como venta realizada al pasar a `entregado`; se guarda la
+fecha de entrega para los balances diarios. `abrir cocina` lista los pedidos
+creados hoy; `cerrar cocina` resume entregados, pendientes y cancelados.
+Cuando Gemini está configurado, el parser local se intenta primero; si no
+reconoce el mensaje, se prueban los modelos en `GEMINI_MODELS` en orden.
+
+Para habilitar los comandos internos, define `REMITENTES_AUTORIZADOS` con
+números en formato internacional, sin `+`, separados por coma. Para habilitar
+el respaldo con Gemini, define `GOOGLE_API_KEY` (o `GEMINI_API_KEY`) antes de
+iniciar el servidor. Estas variables no se guardan en el repositorio.

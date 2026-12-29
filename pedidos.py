@@ -45,6 +45,7 @@ def crear_pedido(datos, ruta_excel="pedidos_pizzeria.xlsx"):
       direccion,
       total,
       "recibido",
+      None,
   ])
   return pedido_id
 
@@ -79,6 +80,155 @@ def _formato_total(total):
     return formatear_precio(int(float(total)))
   except (TypeError, ValueError):
     return "total pendiente"
+
+
+def _fecha_objetivo(fecha=None):
+  if not fecha:
+    return datetime.now(TZ_AR).date()
+  if isinstance(fecha, datetime):
+    return fecha.date()
+  texto = str(fecha).strip()
+  for formato in ("%d-%m-%Y", "%d-%m-%y", "%d/%m/%Y", "%d/%m/%y"):
+    try:
+      return datetime.strptime(texto, formato).date()
+    except ValueError:
+      continue
+  raise ValueError(f"Fecha inválida: {texto}")
+
+
+def _fecha_fila(valor):
+  if isinstance(valor, datetime):
+    return valor.date()
+  texto = str(valor or "").strip()
+  for formato in ("%d-%m-%Y %H:%M", "%d-%m-%y %H:%M", "%d-%m-%Y"):
+    try:
+      return datetime.strptime(texto, formato).date()
+    except ValueError:
+      continue
+  return None
+
+
+def _filas_pedidos(ruta_excel, fecha=None, campo_fecha=1):
+  objetivo = _fecha_objetivo(fecha)
+  return [
+      (numero, fila)
+      for numero, fila in crear_almacen(ruta_excel).filas()
+      if _fecha_fila(fila[campo_fecha]) == objetivo
+  ]
+
+
+def abrir_dia(fecha=None, ruta_excel="pedidos_pizzeria.xlsx"):
+  objetivo = _fecha_objetivo(fecha)
+  fecha_texto = objetivo.strftime("%d-%m-%Y")
+  filas = _filas_pedidos(ruta_excel, fecha_texto)
+  lineas = [f"🌅 *Apertura de cocina ({fecha_texto}):*"]
+  if not filas:
+    lineas.append("Todavía no hay pedidos para este día.")
+    return "\n".join(lineas)
+  for _, fila in filas:
+    detalle = str(fila[5] or "").replace("\n", " ").strip()
+    direccion = f" — {fila[6]}" if fila[6] else ""
+    lineas.append(
+        f"• {fila[0]} | {fila[8]} | {fila[4]}: {detalle}{direccion} | "
+        f"{_formato_total(fila[7])}"
+    )
+  return "\n".join(lineas)
+
+
+def listar_ventas_realizadas(fecha=None, ruta_excel="pedidos_pizzeria.xlsx"):
+  objetivo = _fecha_objetivo(fecha)
+  fecha_texto = objetivo.strftime("%d-%m-%Y")
+  filas = crear_almacen(ruta_excel).filas()
+  ventas = []
+  for _, fila in filas:
+    if str(fila[8] or "").lower() != "entregado":
+      continue
+    fecha_venta = _fecha_fila(fila[9]) or _fecha_fila(fila[1])
+    if fecha_venta == objetivo:
+      ventas.append(fila)
+  if not ventas:
+    return f"💸 No hay ventas realizadas el {fecha_texto}."
+  total = sum(int(float(fila[7] or 0)) for fila in ventas)
+  lineas = [f"💸 *Ventas realizadas ({fecha_texto}):*"]
+  for fila in ventas:
+    lineas.append(
+        f"• {fila[0]} — {fila[2]}: {fila[5]} | {_formato_total(fila[7])}"
+    )
+  lineas.append(f"\nTotal vendido: {formatear_precio(total)}")
+  return "\n".join(lineas)
+
+
+def consultar_balance(fecha=None, ruta_excel="pedidos_pizzeria.xlsx"):
+  objetivo = _fecha_objetivo(fecha)
+  fecha_texto = objetivo.strftime("%d-%m-%Y")
+  filas = crear_almacen(ruta_excel).filas()
+  ventas_dia = []
+  pendientes_dia = []
+  cancelados_dia = 0
+  ventas_total = []
+  pendientes_total = []
+  for _, fila in filas:
+    estado = str(fila[8] or "").lower()
+    fecha_pedido = _fecha_fila(fila[1])
+    fecha_venta = _fecha_fila(fila[9]) or fecha_pedido
+    monto = int(float(fila[7] or 0))
+    if estado == "entregado":
+      ventas_total.append(monto)
+      if fecha_venta == objetivo:
+        ventas_dia.append(monto)
+    elif estado == "cancelado":
+      if fecha_pedido == objetivo:
+        cancelados_dia += 1
+    else:
+      pendientes_total.append(monto)
+      if fecha_pedido == objetivo:
+        pendientes_dia.append(monto)
+
+  return (
+      f"💰 *Balance del día ({fecha_texto}):*\n"
+      f"• Ventas entregadas: {len(ventas_dia)} "
+      f"({_formato_total(sum(ventas_dia))})\n"
+      f"• Pedidos pendientes: {len(pendientes_dia)} "
+      f"({_formato_total(sum(pendientes_dia))})\n"
+      f"• Cancelados: {cancelados_dia}\n\n"
+      "📊 *Balance acumulado:*\n"
+      f"• Ventas entregadas: {len(ventas_total)} "
+      f"({_formato_total(sum(ventas_total))})\n"
+      f"• Pedidos pendientes: {len(pendientes_total)} "
+      f"({_formato_total(sum(pendientes_total))})"
+  )
+
+
+def cerrar_dia(fecha=None, ruta_excel="pedidos_pizzeria.xlsx"):
+  objetivo = _fecha_objetivo(fecha)
+  fecha_texto = objetivo.strftime("%d-%m-%Y")
+  filas = crear_almacen(ruta_excel).filas()
+  entregados = []
+  pendientes = []
+  cancelados = 0
+  for _, fila in filas:
+    estado = str(fila[8] or "").lower()
+    if estado == "entregado":
+      fecha_venta = _fecha_fila(fila[9]) or _fecha_fila(fila[1])
+      if fecha_venta == objetivo:
+        entregados.append(fila)
+    elif estado == "cancelado":
+      if _fecha_fila(fila[1]) == objetivo:
+        cancelados += 1
+    elif _fecha_fila(fila[1]) == objetivo:
+      pendientes.append(fila)
+  total = sum(int(float(fila[7] or 0)) for fila in entregados)
+  lineas = [
+      f"🌙 *Cierre de cocina ({fecha_texto}):*",
+      f"• Pedidos entregados: {len(entregados)} "
+      f"({_formato_total(total)})",
+      f"• Pedidos pendientes: {len(pendientes)}",
+      f"• Cancelados: {cancelados}",
+  ]
+  if pendientes:
+    lineas.append("\n⚠️ *Pendientes de hoy:*")
+    lineas.extend(f"  - {fila[0]} — {fila[5]}" for fila in pendientes)
+  return "\n".join(lineas)
 
 
 def consultar_pedido(pedido_id, telefono=None, ruta_excel="pedidos_pizzeria.xlsx"):
@@ -129,6 +279,9 @@ def actualizar_estado_pedido(
         and str(fila[8] or "").lower() != "recibido"
     ):
       return "El pedido ya está en preparación; contactá al local para cancelarlo."
-    almacen.actualizar(numero, {9: estado})
+    cambios = {9: estado}
+    if estado == "entregado":
+      cambios[10] = datetime.now(TZ_AR).strftime("%d-%m-%Y %H:%M")
+    almacen.actualizar(numero, cambios)
     return f"✅ Pedido {pedido_id}: estado actualizado a *{estado}*."
   return "No encontré ese pedido. Revisá el código y volvé a intentar."
