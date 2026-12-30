@@ -46,8 +46,61 @@ def crear_pedido(datos, ruta_excel="pedidos_pizzeria.xlsx"):
       total,
       "recibido",
       None,
+      "pendiente",
+      None,
+      None,
+      None,
   ])
   return pedido_id
+
+
+def obtener_pedido(pedido_id, ruta_excel="pedidos_pizzeria.xlsx"):
+  pedido_id = str(pedido_id or "").strip().upper()
+  for _, fila in crear_almacen(ruta_excel).filas():
+    if str(fila[0] or "").upper() == pedido_id:
+      return {
+          "pedido_id": fila[0],
+          "telefono": str(fila[3] or ""),
+          "total": int(float(fila[7] or 0)),
+          "estado": str(fila[8] or ""),
+          "estado_pago": str(fila[10] or "pendiente"),
+          "preference_id": str(fila[11] or ""),
+          "payment_id": str(fila[12] or ""),
+          "link_pago": str(fila[13] or ""),
+      }
+  return None
+
+
+def guardar_preferencia_pago(
+    pedido_id, preference_id, link_pago, ruta_excel="pedidos_pizzeria.xlsx"
+):
+  for numero, fila in crear_almacen(ruta_excel).filas():
+    if str(fila[0] or "").upper() == str(pedido_id).strip().upper():
+      crear_almacen(ruta_excel).actualizar(
+          numero,
+          {11: "pendiente", 12: preference_id, 14: link_pago},
+      )
+      return
+  raise ValueError(f"No encontré el pedido {pedido_id}.")
+
+
+def registrar_estado_pago(
+    pedido_id, estado_pago, payment_id, ruta_excel="pedidos_pizzeria.xlsx"
+):
+  estados_validos = {"pendiente", "pagado", "rechazado", "reembolsado"}
+  if estado_pago not in estados_validos:
+    raise ValueError(f"Estado de pago inválido: {estado_pago}")
+  for numero, fila in crear_almacen(ruta_excel).filas():
+    if str(fila[0] or "").upper() != str(pedido_id).strip().upper():
+      continue
+    estado_actual = str(fila[10] or "pendiente").lower()
+    if estado_actual == "pagado" and estado_pago != "reembolsado":
+      return
+    crear_almacen(ruta_excel).actualizar(
+        numero, {11: estado_pago, 13: str(payment_id)}
+    )
+    return
+  raise ValueError(f"No encontré el pedido {pedido_id}.")
 
 
 def listar_pedidos(ruta_excel="pedidos_pizzeria.xlsx", activos=True):
@@ -68,7 +121,7 @@ def listar_pedidos(ruta_excel="pedidos_pizzeria.xlsx", activos=True):
     lineas.append(
         f"• {fila[0]} | {fila[1]} | {fila[2]} ({fila[3]})\n"
         f"  {fila[4]}: {detalle}{direccion} | {_formato_total(fila[7])} | "
-        f"{fila[8]}"
+        f"{fila[8]} | pago: {fila[10] or 'pendiente'}"
     )
   return "\n".join(lineas)
 
@@ -243,6 +296,7 @@ def consultar_pedido(pedido_id, telefono=None, ruta_excel="pedidos_pizzeria.xlsx
     return (
         f"🍕 *Pedido {fila[0]}* — {fila[8]}\n"
         f"Detalle: {fila[5]}\nTotal: {_formato_total(fila[7])}\n"
+        f"Pago: {fila[10] or 'pendiente'}\n"
         f"Modalidad: {fila[4]}{direccion}"
     )
   return "No encontré ese pedido. Revisá el código y volvé a intentar."

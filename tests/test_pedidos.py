@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 
 import openpyxl
 
-from almacen import COLUMNAS_PEDIDOS, crear_almacen
+from almacen import COLUMNAS_ANTERIORES, COLUMNAS_PEDIDOS, crear_almacen
 from parser_pedidos import interpretar_mensaje
 from pedidos import (
     actualizar_estado_pedido,
@@ -16,6 +16,9 @@ from pedidos import (
     consultar_pedido,
     crear_pedido,
     listar_ventas_realizadas,
+    guardar_preferencia_pago,
+    obtener_pedido,
+    registrar_estado_pago,
 )
 
 
@@ -145,16 +148,46 @@ class ParserPedidosTests(unittest.TestCase):
       self.assertNotIn(pedido_id, abrir_dia(ruta_excel=ruta))
 
   def test_excel_storage_migrates_legacy_order_headers(self):
+    for encabezados in (COLUMNAS_ANTERIORES, COLUMNAS_PEDIDOS[:9]):
+      with self.subTest(columnas_anteriores=len(encabezados)):
+        with tempfile.TemporaryDirectory() as directorio:
+          ruta = str(Path(directorio) / "pedidos.xlsx")
+          libro = openpyxl.Workbook()
+          hoja = libro.active
+          hoja.append(encabezados)
+          libro.save(ruta)
+          self.assertEqual(crear_almacen(ruta).filas(), [])
+          libro = openpyxl.load_workbook(ruta, read_only=True)
+          self.assertEqual(
+              [libro.active.cell(1, col).value for col in range(1, 15)],
+              COLUMNAS_PEDIDOS,
+          )
+          libro.close()
+
+  def test_payment_status_and_link_are_persisted(self):
     with tempfile.TemporaryDirectory() as directorio:
       ruta = str(Path(directorio) / "pedidos.xlsx")
-      libro = openpyxl.Workbook()
-      hoja = libro.active
-      hoja.append(COLUMNAS_PEDIDOS[:-1])
-      libro.save(ruta)
-      self.assertEqual(crear_almacen(ruta).filas(), [])
-      libro = openpyxl.load_workbook(ruta, read_only=True)
-      self.assertEqual(libro.active.cell(1, 10).value, "Fecha_entrega")
-      libro.close()
+      pedido_id = crear_pedido(
+          {
+              "telefono": "5491100000000",
+              "detalle": "2 muzzas",
+              "modalidad": "retiro",
+          },
+          ruta_excel=ruta,
+      )
+      guardar_preferencia_pago(
+          pedido_id,
+          "pref-123",
+          "https://mercadopago.example/pay",
+          ruta,
+      )
+      pedido = obtener_pedido(pedido_id, ruta)
+      self.assertEqual(pedido["preference_id"], "pref-123")
+      self.assertEqual(pedido["link_pago"], "https://mercadopago.example/pay")
+      registrar_estado_pago(pedido_id, "pagado", "payment-123", ruta)
+      pedido = obtener_pedido(pedido_id, ruta)
+      self.assertEqual(pedido["estado_pago"], "pagado")
+      self.assertEqual(pedido["payment_id"], "payment-123")
 
   def test_pickup_order_has_no_delivery_fee(self):
     with tempfile.TemporaryDirectory() as directorio:

@@ -6,6 +6,13 @@ from flask import Flask, jsonify, request
 
 from catalogo import calcular_total_pedido, formatear_menu, formatear_precio
 from evolution import enviar_whatsapp, extraer_mensajes_nuevos
+from mercado_pago import (
+    MercadoPagoNoConfigurado,
+    consultar_pago,
+    crear_link_pago,
+    firma_webhook_valida,
+    interpretar_estado_pago,
+)
 from parser_ia import interpretar_con_ia
 from parser_pedidos import interpretar_mensaje
 from pedidos import (
@@ -15,8 +22,11 @@ from pedidos import (
     consultar_balance,
     consultar_pedido,
     crear_pedido,
+    guardar_preferencia_pago,
     listar_pedidos,
     listar_ventas_realizadas,
+    obtener_pedido,
+    registrar_estado_pago,
 )
 
 app = Flask(__name__)
@@ -56,6 +66,31 @@ def comando_admin(remitente, texto):
   normalizado = " ".join(partes).lower()
   if normalizado in {"pedidos", "pedidos pendientes", "ver pedidos"}:
     return listar_pedidos(RUTA_PEDIDOS)
+
+  if len(partes) == 2 and partes[0].lower() in {"link", "pago"}:
+    pedido = obtener_pedido(partes[1], RUTA_PEDIDOS)
+    if not pedido:
+      return "No encontré ese pedido."
+    if pedido["estado_pago"] == "pagado":
+      return f"El pedido {pedido['pedido_id']} ya figura pagado."
+    if pedido["estado"] in {"entregado", "cancelado"}:
+      return "No genero links para pedidos entregados o cancelados."
+    try:
+      preference_id, link_pago = crear_link_pago(
+          pedido["pedido_id"], pedido["total"]
+      )
+      guardar_preferencia_pago(
+          pedido["pedido_id"], preference_id, link_pago, RUTA_PEDIDOS
+      )
+    except Exception as error:
+      print(f"⚠️ No se pudo crear el link de pago: {error!r}", flush=True)
+      return "No pude generar el link. Revisá la configuración de Mercado Pago."
+    responder(
+        f"{pedido['telefono']}@s.whatsapp.net",
+        f"💳 Link actualizado para el pedido {pedido['pedido_id']} "
+        f"(${pedido['total']:,}). Pagá acá: {link_pago}".replace(",", "."),
+    )
+    return f"✅ Envié un link nuevo para {pedido['pedido_id']}."
 
   estados = {
       "preparar": "preparando",
@@ -155,6 +190,20 @@ def procesar_mensajes(mensajes):
             },
             ruta_excel=RUTA_PEDIDOS,
         )
+        link_pago = ""
+        try:
+          preference_id, link_pago = crear_link_pago(pedido_id, total)
+          guardar_preferencia_pago(
+              pedido_id, preference_id, link_pago, RUTA_PEDIDOS
+          )
+        except MercadoPagoNoConfigurado:
+          pass
+        except Exception as error:
+          print(
+              f"⚠️ Pedido {pedido_id} guardado, pero falló el link de pago: "
+              f"{error!r}",
+              flush=True,
+          )
         aviso_delivery = (
             " El total incluye $1.500 de envío; si la zona es lejana, el local "
             "te confirma el ajuste a $2.000."
@@ -164,7 +213,12 @@ def procesar_mensajes(mensajes):
         respuesta = (
             f"✅ Recibimos tu pedido *{pedido_id}*.\n"
             f"Total: {formatear_precio(total)}.{aviso_delivery} "
-            "El local confirma disponibilidad y tiempo de preparación. "
+            + (
+                f"\n💳 Para pagar: {link_pago}"
+                if link_pago
+                else "\nEl local te enviará el link de pago."
+            )
+            + "\nEl local confirma disponibilidad y tiempo de preparación. "
             "Para consultar el estado, escribí `estado "
             f"{pedido_id}`. Para cancelar antes de que se prepare, escribí "
             f"`cancelar {pedido_id}`."
@@ -207,11 +261,67 @@ def recibir_mensaje_whatsapp():
   ):
     return jsonify({"status": "error", "message": "unauthorized"}), 401
   payload = request.get_json(silent=True) or {}
+  if not isinstance(payload, dict):
+    payload = {}
   mensajes = extraer_mensajes_nuevos(payload)
   if not mensajes:
     return jsonify({"status": "ignored"}), 200
   with LOCK:
     return procesar_mensajes(mensajes)
+
+
+@app.route("/webhooks/mercadopago", methods=["POST"])
+def recibir_notificacion_mercado_pago():
+  secreto = os.getenv("MP_WEBHOOK_SECRET", "").strip()
+  if not secreto:
+    return jsonify(
+        {"status": "error", "message": "payment webhook not configured"}
+    ), 503
+
+  payload = request.get_json(silent=True) or {}
+  if not isinstance(payload, dict):
+    payload = {}
+  data_id = request.args.get("data.id")
+  if not data_id:
+    data = payload.get("data")
+    if isinstance(data, dict):
+      data_id = data.get("id")
+  tipo = request.args.get("type") or payload.get("type")
+  if tipo != "payment" or not data_id:
+    return jsonify({"status": "ignored"}), 200
+
+  firma = request.headers.get("x-signature", "")
+  request_id = request.headers.get("x-request-id", "")
+  if not firma_webhook_valida(data_id, request_id, firma, secreto):
+    return jsonify({"status": "error", "message": "unauthorized"}), 401
+
+  try:
+    pago = consultar_pago(data_id)
+    if not isinstance(pago, dict):
+      raise ValueError("Mercado Pago devolvió un pago inválido.")
+    pedido_id = str(pago.get("external_reference") or "").strip().upper()
+    pedido = obtener_pedido(pedido_id, RUTA_PEDIDOS)
+    if not pedido:
+      return jsonify({"status": "error", "message": "unknown order"}), 404
+    monto_pagado = round(float(pago.get("transaction_amount", 0)) * 100)
+    if (
+        monto_pagado != pedido["total"] * 100
+        or str(pago.get("currency_id") or "") != "ARS"
+    ):
+      return jsonify({"status": "error", "message": "amount mismatch"}), 409
+    registrar_estado_pago(
+        pedido_id,
+        interpretar_estado_pago(pago.get("status")),
+        str(pago.get("id") or data_id),
+        RUTA_PEDIDOS,
+    )
+  except Exception as error:
+    print(
+        f"⚠️ No se pudo verificar el pago de Mercado Pago: {error!r}",
+        flush=True,
+    )
+    return jsonify({"status": "error", "message": "payment verification failed"}), 502
+  return jsonify({"status": "ok"}), 200
 
 
 if __name__ == "__main__":

@@ -17,7 +17,13 @@ COLUMNAS_PEDIDOS = [
     "Total",
     "Estado",
     "Fecha_entrega",
+    "Estado_pago",
+    "MP_preference_id",
+    "MP_payment_id",
+    "Link_pago",
 ]
+COLUMNAS_ANTERIORES = COLUMNAS_PEDIDOS[:10]
+COLUMNAS_BASE = COLUMNAS_PEDIDOS[:9]
 
 
 @contextmanager
@@ -53,10 +59,31 @@ class _AlmacenExcel:
         hoja.cell(1, col).value
         for col in range(1, len(COLUMNAS_PEDIDOS) + 1)
     ]
-    if encabezados[:len(COLUMNAS_PEDIDOS) - 1] == COLUMNAS_PEDIDOS[:-1]:
-      hoja.cell(1, len(COLUMNAS_PEDIDOS)).value = COLUMNAS_PEDIDOS[-1]
-      libro.save(self.ruta)
-      encabezados[-1] = COLUMNAS_PEDIDOS[-1]
+    if encabezados != COLUMNAS_PEDIDOS:
+      longitud = None
+      for cantidad in (len(COLUMNAS_ANTERIORES), len(COLUMNAS_BASE)):
+        sufijo_valido = all(
+            valor in (None, COLUMNAS_PEDIDOS[indice])
+            for indice, valor in enumerate(
+                encabezados[cantidad:], start=cantidad
+            )
+        )
+        if (
+            encabezados[:cantidad] == COLUMNAS_PEDIDOS[:cantidad]
+            and sufijo_valido
+        ):
+          longitud = cantidad
+          break
+      if longitud is not None:
+        for columna, encabezado in enumerate(
+            COLUMNAS_PEDIDOS[longitud:], start=longitud + 1
+        ):
+          hoja.cell(1, columna).value = encabezado
+        libro.save(self.ruta)
+        encabezados = [
+            hoja.cell(1, col).value
+            for col in range(1, len(COLUMNAS_PEDIDOS) + 1)
+        ]
     if encabezados != COLUMNAS_PEDIDOS:
       raise ValueError(
           f"El archivo {self.ruta} no tiene el formato de pedidos esperado."
@@ -130,12 +157,25 @@ class _AlmacenSheets:
     valores = hoja.row_values(1)
     if not valores:
       hoja.append_row(COLUMNAS_PEDIDOS, value_input_option="RAW")
-    elif valores[:len(COLUMNAS_PEDIDOS) - 1] == COLUMNAS_PEDIDOS[:-1]:
-      hoja.update_cell(1, len(COLUMNAS_PEDIDOS), COLUMNAS_PEDIDOS[-1])
-    elif valores[:len(COLUMNAS_PEDIDOS)] != COLUMNAS_PEDIDOS:
-      raise ValueError(
-          f"La pestaña {self.titulo} no tiene el formato de pedidos esperado."
-      )
+    elif valores != COLUMNAS_PEDIDOS:
+      longitud = None
+      for cantidad in (len(COLUMNAS_ANTERIORES), len(COLUMNAS_BASE)):
+        sufijo_valido = all(
+            valor == COLUMNAS_PEDIDOS[indice]
+            for indice, valor in enumerate(valores[cantidad:], start=cantidad)
+        )
+        if valores[:cantidad] == COLUMNAS_PEDIDOS[:cantidad] and sufijo_valido:
+          longitud = cantidad
+          break
+      if longitud is not None:
+        for columna, encabezado in enumerate(
+            COLUMNAS_PEDIDOS[longitud:], start=longitud + 1
+        ):
+          hoja.update_cell(1, columna, encabezado)
+      elif valores[:len(COLUMNAS_PEDIDOS)] != COLUMNAS_PEDIDOS:
+        raise ValueError(
+            f"La pestaña {self.titulo} no tiene el formato de pedidos esperado."
+        )
     return hoja
 
   def filas(self):

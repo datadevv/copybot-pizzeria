@@ -25,6 +25,12 @@ cargan desde un catálogo JSON editable.
 - `GEMINI_MODELS`: opcional, nombres de modelos Gemini separados por coma y en
   orden de intento. Si no se define, se usa `GEMINI_MODEL` (por defecto
   `gemini-2.0-flash`).
+- `MP_ACCESS_TOKEN`: token privado de Mercado Pago; habilita la creación de
+  links de Checkout Pro.
+- `MP_WEBHOOK_SECRET`: clave de firma que Mercado Pago entrega para validar
+  las notificaciones de pagos.
+- `PUBLIC_BASE_URL`: URL pública HTTPS del servidor, sin barra final. Se usa
+  para registrar `https://.../webhooks/mercadopago` como URL de notificaciones.
 - `GOOGLE_SHEET_ID` y `GOOGLE_CREDENTIALS_JSON`: opcionales para Google Sheets.
   Si ambas están definidas, los pedidos se guardan en Google Sheets; si no, se
   guardan en el archivo Excel local (no se escriben ambos destinos a la vez).
@@ -37,7 +43,8 @@ cargan desde un catálogo JSON editable.
 - Cliente: consultar con `estado P-ABC123` o cancelar con `cancelar P-ABC123`.
 - Equipo autorizado: `pedidos`, `preparar P-ABC123`, `enviar P-ABC123`,
   `entregado P-ABC123`, `cancelar P-ABC123`, `abrir cocina`, `cerrar cocina`,
-  `balance` o `ventas realizadas`.
+  `balance`, `ventas realizadas` o `link P-ABC123` para regenerar el link de
+  pago con el total actual y enviárselo al cliente.
 
 El webhook de Evolution debe apuntar a `/webhook` y enviar el evento
 `messages.upsert`. El endpoint devuelve `503` si `WEBHOOK_SECRET` no está
@@ -82,3 +89,21 @@ Para habilitar los comandos internos, define `REMITENTES_AUTORIZADOS` con
 números en formato internacional, sin `+`, separados por coma. Para habilitar
 el respaldo con Gemini, define `GOOGLE_API_KEY` (o `GEMINI_API_KEY`) antes de
 iniciar el servidor. Estas variables no se guardan en el repositorio.
+
+## Mercado Pago
+
+En Mercado Pago Developers crea una aplicación con Checkout Pro y copia el
+Access Token de prueba para probar; usa el Access Token de producción solo al
+publicar. Configura `MP_ACCESS_TOKEN`, `PUBLIC_BASE_URL` (tu dominio HTTPS
+público) y `MP_WEBHOOK_SECRET` como variables privadas del hosting. En la
+configuración de notificaciones de Mercado Pago registra
+`https://TU-DOMINIO/webhooks/mercadopago` para el evento de pagos. El bot crea
+una preferencia por pedido y verifica el pago consultando la API de Mercado
+Pago; solo un pago aprobado con código de pedido e importe coincidentes queda
+marcado como `pagado`. El cliente recibe el link inicial de inmediato. Si el
+local corrige el total por envío de zona lejana, edita el total del pedido y
+envía `link P-...` al bot para crear y mandar un link nuevo.
+
+Las columnas `Estado_pago`, `MP_preference_id`, `MP_payment_id` y `Link_pago`
+se agregan automáticamente a hojas Excel/Sheets compatibles que tengan los
+encabezados actuales anteriores.
